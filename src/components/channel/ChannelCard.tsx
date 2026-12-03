@@ -4,9 +4,10 @@
  */
 
 import { Heart, Play, Radio } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { getChannelAvatar } from '../../lib/iptv/avatar.ts';
 import { useStreamHealth } from '../../lib/iptv/health-checker.ts';
+import { warmUp } from '../../lib/iptv/prefetch.ts';
 import { CatalogChannel } from '../../lib/iptv/types.ts';
 
 export interface ChannelCardProps {
@@ -24,11 +25,26 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({
   onSelect,
   onToggleFavorite,
 }) => {
-  // 0: direct, 1: proxied, 2: failed (avatar fallback)
   const [logoState, setLogoState] = useState<number>(0);
   const avatar = getChannelAvatar(channel.name);
   const primaryUrl = channel.streams?.[0]?.url || channel.primaryStreamUrl;
   const health = useStreamHealth(primaryUrl, 2);
+  const warmUpTimerRef = useRef<number | null>(null);
+
+  const triggerWarmUp = () => {
+    if (warmUpTimerRef.current) return;
+    warmUpTimerRef.current = window.setTimeout(() => {
+      warmUp(primaryUrl);
+      warmUpTimerRef.current = null;
+    }, 150);
+  };
+
+  const cancelWarmUp = () => {
+    if (warmUpTimerRef.current) {
+      clearTimeout(warmUpTimerRef.current);
+      warmUpTimerRef.current = null;
+    }
+  };
 
   const getLogoSrc = () => {
     if (!channel.logo) return null;
@@ -46,6 +62,10 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({
   return (
     <div
       onClick={() => onSelect(channel)}
+      onMouseEnter={triggerWarmUp}
+      onMouseLeave={cancelWarmUp}
+      onTouchStart={triggerWarmUp}
+      onFocus={triggerWarmUp}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {

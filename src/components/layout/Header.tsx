@@ -107,19 +107,21 @@ export const Header: React.FC<HeaderProps> = ({
             <span>{t(language, 'navGuide')}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('adult')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              currentView === 'adult'
-                ? 'btn-3d-rose text-white font-bold'
-                : 'text-rose-400/80 border border-rose-900/40 hover:text-rose-300 hover:border-rose-500/40 hover:bg-rose-950/30'
-            }`}
-            title="Sección privada +18 (Verificación requerida)"
-          >
-            <Flame className="w-3.5 h-3.5 text-rose-400" />
-            <span>Zona +18</span>
-          </button>
+          {import.meta.env.VITE_ENABLE_ADULT === 'true' && (
+            <button
+              type="button"
+              onClick={() => onNavigate('adult')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+                currentView === 'adult'
+                  ? 'btn-3d-rose text-white font-bold'
+                  : 'text-rose-400/80 border border-rose-900/40 hover:text-rose-300 hover:border-rose-500/40 hover:bg-rose-950/30'
+              }`}
+              title="Sección privada +18 (Verificación requerida)"
+            >
+              <Flame className="w-3.5 h-3.5 text-rose-400" />
+              <span>Zona +18</span>
+            </button>
+          )}
         </nav>
 
         {/* Zone 3: Search button with ⌘K + Theme + Lang + CTA */}
@@ -256,16 +258,18 @@ export const Header: React.FC<HeaderProps> = ({
           <Calendar className="w-3.5 h-3.5" />
           <span>{t(language, 'navGuide')}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('adult')}
-          className={`flex items-center gap-1 py-1 px-2 rounded-lg transition-colors ${
-            currentView === 'adult' ? 'text-rose-400 font-bold bg-rose-500/15' : 'text-rose-400/80'
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5" />
-          <span>+18</span>
-        </button>
+        {import.meta.env.VITE_ENABLE_ADULT === 'true' && (
+          <button
+            type="button"
+            onClick={() => onNavigate('adult')}
+            className={`flex items-center gap-1 py-1 px-2 rounded-lg transition-colors ${
+              currentView === 'adult' ? 'text-rose-400 font-bold bg-rose-500/15' : 'text-rose-400/80'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5" />
+            <span>+18</span>
+          </button>
+        )}
       </div>
     </header>
   );

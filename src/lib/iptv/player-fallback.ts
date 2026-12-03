@@ -14,25 +14,29 @@ export type ErrorKind =
   | 'auth'
   | 'not_media'
   | 'blocked'
-  | 'mixed_content';
+  | 'mixed_content'
+  | 'tls'
+  | 'codec';
+
+export interface ErrorClassification {
+  kind: ErrorKind;
+  message: string;
+  action: string;
+  shouldRetryProxy: boolean;
+}
 
 /**
- * Watchdog timeout in ms:
- * 5s for manifest, 7s for first fragment (direct), 9s for proxy.
+ * Watchdog timeout: 5s for manifest, 7s for first fragment (direct), 9s for proxy.
  */
 export function watchdogMs(hasProxy = false, isFirstFragment = false): number {
   if (hasProxy) return 9000;
   return isFirstFragment ? 7000 : 5000;
 }
 
-/**
- * Determines whether to attempt the next stream source or give up.
- * If there are more streams and fewer than 5 have been attempted -> 'next_stream', else 'give_up'.
- */
 export function nextFallback(
   currentIndex: number,
   totalStreams: number,
-  maxStreams = 5
+  maxStreams = 3
 ): 'next_stream' | 'give_up' {
   if (currentIndex + 1 < totalStreams && currentIndex + 1 < maxStreams) {
     return 'next_stream';
@@ -41,49 +45,121 @@ export function nextFallback(
 }
 
 /**
- * Returns a clear, honest explanation in Spanish according to the error kind.
+ * Fine-grained error classification with Spanish message, suggested action, and proxy advice.
  */
-export function classifyError(kind: ErrorKind, detail?: string): string {
+export function classifyErrorDetailed(kind: ErrorKind, detail?: string): ErrorClassification {
   switch (kind) {
     case 'timeout':
-      return 'Tiempo de espera agotado. La señal de origen tarda demasiado o no responde al flujo de datos.';
+      return {
+        kind,
+        message: 'Tiempo de espera agotado. La señal de origen tarda demasiado o no responde al flujo de datos.',
+        action: 'Intente cambiar de fuente o servidor alternativo.',
+        shouldRetryProxy: true,
+      };
 
     case 'cors':
-      return 'Señal con restricción de origen cruzado (CORS). Requiere túnel proxy para reproducir en navegador.';
+      return {
+        kind,
+        message: 'Señal con restricción de origen cruzado (CORS).',
+        action: 'Activando túnel proxy seguro para retransmitir el flujo.',
+        shouldRetryProxy: true,
+      };
 
     case 'mixed_content':
-      return 'Señal HTTP no cifrada. Se transmite mediante túnel proxy SSL seguro.';
+      return {
+        kind,
+        message: 'Señal HTTP no cifrada detectada en entorno seguro HTTPS.',
+        action: 'Redirigiendo a través del proxy SSL cifrado.',
+        shouldRetryProxy: true,
+      };
 
     case 'geo':
-      return 'Emisión con bloqueo geográfico territorial (HTTP 403). La emisora restringe el acceso a su país de origen.';
+      return {
+        kind,
+        message: 'Emisión con bloqueo geográfico territorial (HTTP 403 / Restricción de región).',
+        action: 'La emisora restringe el acceso fuera de su país de origen.',
+        shouldRetryProxy: false,
+      };
 
     case 'offline':
-      return 'Servidor de transmisión fuera del aire o en pausa técnica por mantenimiento (HTTP 502/503).';
+      return {
+        kind,
+        message: 'Servidor de transmisión fuera del aire o en pausa técnica por mantenimiento (HTTP 502/503).',
+        action: 'El canal reanudará su emisión próximamente.',
+        shouldRetryProxy: true,
+      };
 
     case 'format':
-      return 'Códec de audio/video o perfil de transporte no soportado por este navegador.';
+      return {
+        kind,
+        message: 'Formato de contenedor o lista de reproducción no soportado.',
+        action: 'Probando motor de decodificación alternativo (MPEG-TS / HLS).',
+        shouldRetryProxy: true,
+      };
+
+    case 'codec':
+      return {
+        kind,
+        message: 'Códec de video o audio no compatible con el hardware del navegador (MSE SourceBuffer).',
+        action: 'El dispositivo no decodifica este perfil de alta compresión.',
+        shouldRetryProxy: false,
+      };
+
+    case 'tls':
+      return {
+        kind,
+        message: 'Error de certificado SSL/TLS del servidor de origen.',
+        action: 'El certificado del canal expiró o no es válido.',
+        shouldRetryProxy: true,
+      };
 
     case 'dead':
-      return 'Fuente de transmisión caída o enlace caducado por el proveedor de contenido (HTTP 404 / Inactivo).';
+      return {
+        kind,
+        message: 'Fuente de transmisión caída o enlace caducado (HTTP 404 / 410).',
+        action: 'Seleccione otro canal o enlace disponible en la lista.',
+        shouldRetryProxy: false,
+      };
 
     case 'auth':
-      return 'La transmisión requiere autenticación o token de acceso con clave privada.';
+      return {
+        kind,
+        message: 'La transmisión requiere autenticación o token de acceso con clave privada.',
+        action: 'Credenciales de acceso requeridas por el proveedor.',
+        shouldRetryProxy: false,
+      };
 
     case 'not_media':
-      return 'La respuesta del servidor no corresponde a un flujo de video o lista HLS válida.';
+      return {
+        kind,
+        message: 'La respuesta del servidor no corresponde a un flujo de video o lista válida.',
+        action: 'Verifique que la URL de origen esté activa.',
+        shouldRetryProxy: true,
+      };
 
     case 'blocked':
-      return 'Transmisión bloqueada por el proveedor o políticas de red del emisor.';
+      return {
+        kind,
+        message: 'Transmisión bloqueada por el proveedor o políticas de red.',
+        action: 'Pruebe con una fuente alternativa.',
+        shouldRetryProxy: false,
+      };
 
     case 'unknown':
     default:
-      return detail || 'No se pudo establecer conexión con la transmisión.';
+      return {
+        kind: 'unknown',
+        message: detail || 'No se pudo establecer conexión con la transmisión.',
+        action: 'Intentando recuperar conexión automáticamente.',
+        shouldRetryProxy: true,
+      };
   }
 }
 
-/**
- * Heuristically detects ErrorKind from HLS/video/network errors.
- */
+export function classifyError(kind: ErrorKind, detail?: string): string {
+  return classifyErrorDetailed(kind, detail).message;
+}
+
 export function detectErrorKind(error: unknown, streamUrl?: string, isProxy = false): ErrorKind {
   if (
     typeof window !== 'undefined' &&
@@ -105,7 +181,7 @@ export function detectErrorKind(error: unknown, streamUrl?: string, isProxy = fa
     };
 
     const status = err.response?.code || err.response?.status || err.status || err.code;
-    if (status === 403) return 'geo';
+    if (status === 403 || status === 451) return 'geo';
     if (status === 401) return 'auth';
     if (status === 404 || status === 410) return 'dead';
     if (status === 502 || status === 503) return 'offline';
@@ -118,7 +194,13 @@ export function detectErrorKind(error: unknown, streamUrl?: string, isProxy = fa
     if (msg.includes('timeout') || msg.includes('timed out')) {
       return 'timeout';
     }
-    if (msg.includes('format') || msg.includes('manifest') || msg.includes('demux')) {
+    if (msg.includes('ssl') || msg.includes('tls') || msg.includes('certificate')) {
+      return 'tls';
+    }
+    if (msg.includes('codec') || msg.includes('notsupported') || msg.includes('mediasource')) {
+      return 'codec';
+    }
+    if (msg.includes('format') || msg.includes('manifest') || msg.includes('demux') || msg.includes('parser')) {
       return 'format';
     }
     if (status === 0 || msg.includes('network error') || msg.includes('failed to fetch')) {

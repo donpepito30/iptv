@@ -15,7 +15,6 @@ import { Footer } from './components/layout/Footer.tsx';
 import { Header } from './components/layout/Header.tsx';
 import { ShortcutsModal } from './components/layout/ShortcutsModal.tsx';
 import { WatchView } from './components/player/WatchView.tsx';
-import { loadAdultModels, transformModelToCatalogChannel } from './lib/iptv/adult-catalog.ts';
 import { CATEGORY_BY_ID } from './lib/iptv/categories.ts';
 import { CURATED_CHANNELS } from './lib/iptv/curated.ts';
 import { useLocale } from './lib/iptv/i18n.ts';
@@ -46,11 +45,24 @@ export default function App() {
   const [activeAdultChannel, setActiveAdultChannel] = useState<CatalogChannel | null>(null);
   const [adultChannels, setAdultChannels] = useState<CatalogChannel[]>([]);
 
+  const ENABLE_ADULT = import.meta.env.VITE_ENABLE_ADULT === 'true';
+  const isAdultMode = Boolean(channelId?.startsWith('adult-') || categoryId === 'adult');
+
   useEffect(() => {
-    loadAdultModels()
-      .then((items) => setAdultChannels(items.map(transformModelToCatalogChannel)))
-      .catch(() => {});
-  }, []);
+    if (!ENABLE_ADULT && view === 'adult') {
+      goToView('browse');
+      return;
+    }
+    if (ENABLE_ADULT && (view === 'adult' || isAdultMode)) {
+      import('./lib/iptv/adult-catalog.ts')
+        .then(({ loadAdultModels, transformModelToCatalogChannel }) => {
+          loadAdultModels()
+            .then((items) => setAdultChannels(items.map(transformModelToCatalogChannel)))
+            .catch(() => {});
+        })
+        .catch(() => {});
+    }
+  }, [view, isAdultMode]);
 
   const allChannels = useMemo(() => {
     if (!data || data.channels.length === 0) {
@@ -58,8 +70,6 @@ export default function App() {
     }
     return [...customChannels, ...data.channels];
   }, [data, customChannels]);
-
-  const isAdultMode = Boolean(channelId?.startsWith('adult-') || categoryId === 'adult');
 
   const watchAllChannels = useMemo(() => {
     if (isAdultMode) {

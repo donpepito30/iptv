@@ -4,7 +4,7 @@
  */
 
 const FAILS_PREFIX = 'iptv:stream-fails:';
-const PENALTY_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PENALTY_DURATION_MS = 30 * 60 * 1000; // 30 min caducity
 const PENALTY_THRESHOLD = 3;
 
 interface FailureRecord {
@@ -12,9 +12,6 @@ interface FailureRecord {
   lastFailedAt: number;
 }
 
-/**
- * Returns the failure record for a given stream URL from localStorage.
- */
 function getRecord(url: string): FailureRecord | null {
   if (typeof window === 'undefined' || !url) return null;
   try {
@@ -26,9 +23,6 @@ function getRecord(url: string): FailureRecord | null {
   }
 }
 
-/**
- * Records a real playback failure for a stream URL.
- */
 export function recordStreamFailure(url: string): void {
   if (typeof window === 'undefined' || !url) return;
   try {
@@ -44,9 +38,6 @@ export function recordStreamFailure(url: string): void {
   }
 }
 
-/**
- * Resets the consecutive failure counter when a stream plays smoothly.
- */
 export function recordStreamSuccess(url: string): void {
   if (typeof window === 'undefined' || !url) return;
   try {
@@ -56,9 +47,6 @@ export function recordStreamSuccess(url: string): void {
   }
 }
 
-/**
- * Checks whether a stream is penalized due to 3 or more consecutive failures in the last 24h.
- */
 export function isStreamPenalized(url: string): boolean {
   if (typeof window === 'undefined' || !url) return false;
   const record = getRecord(url);
@@ -67,9 +55,6 @@ export function isStreamPenalized(url: string): boolean {
   return record.count >= PENALTY_THRESHOLD && isRecent;
 }
 
-/**
- * Returns the consecutive failure count for testing / debugging.
- */
 export function getStreamFailureCount(url: string): number {
   const record = getRecord(url);
   return record?.count || 0;
