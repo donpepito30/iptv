@@ -56,7 +56,7 @@ export function usePlayerEngine(channel: CatalogChannel | null, isPlaying = true
     return filterAndPrepareStreams(list);
   }, [channel?.id]);
 
-  const [state, dispatch] = useReducer<React.Reducer<PlayerEngineState, PlayerAction>>(
+  const [state, dispatch] = useReducer(
     playerEngineReducer,
     INITIAL_PLAYER_STATE
   );
